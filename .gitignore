@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.bak*
+*.save
+instance/
+*.db
+*.sqlite
+*.sqlite3
+static/downloads/*.apk
+android_app/debug.keystore
+.env
