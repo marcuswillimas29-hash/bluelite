@@ -9,3 +9,4 @@ instance/
 static/downloads/*.apk
 android_app/debug.keystore
 .env
+*.idsig
