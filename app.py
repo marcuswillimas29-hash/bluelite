@@ -1171,6 +1171,41 @@ def login():
     """
     return render_page(body)
 
+
+@app.route("/add-account", methods=["GET", "POST"])
+def add_account():
+    if request.method == "POST":
+        identifier = (request.form.get("identifier") or "").strip().lower()
+        password = request.form.get("password") or ""
+        u = User.query.filter((User.username == identifier) | (User.phone == identifier)).first()
+        if u and check_password_hash(u.password_hash, password):
+            session.permanent = True
+            session["user_id"] = u.id
+            flash(f"Signed in as {u.full_name}.")
+            return redirect(url_for("home", _bl_tok=make_restore_token(u.id)))
+        flash("Incorrect mobile number/username or password.")
+    body = """
+    <div class="p-3 pt-4">
+      <div class="bg-white rounded-4 p-4 shadow-sm border">
+        <h5 class="fw-bold mb-1"><i class="fas fa-user-plus text-primary me-2"></i>Add Another Account</h5>
+        <p class="text-muted small mb-3">Sign in with your account credentials on this device. When finished, tap Log Out so the device returns to the sign-in screen.</p>
+        <form method="POST">
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Mobile Number or Username</label>
+            <input type="text" name="identifier" class="form-control rounded-3" required placeholder="Mobile number or @username">
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Password</label>
+            <input type="password" name="password" class="form-control rounded-3" required placeholder="Password">
+          </div>
+          <button type="submit" class="btn btn-primary w-100 rounded-pill fw-semibold">Sign In</button>
+          <a href="{{ url_for('menu_page') }}" class="btn btn-light w-100 rounded-pill mt-2">Back to Menu</a>
+        </form>
+      </div>
+    </div>
+    """
+    return render_page(body, tab="menu")
+
 @app.route("/logout")
 def logout():
     session.clear()
@@ -3765,6 +3800,9 @@ def menu_page():
               {{ acc.full_name.split()[0] }} (@{{ acc.username }})
             </a>
           {% endfor %}
+          <a href="{{ url_for('add_account') }}" class="btn btn-sm btn-primary rounded-pill text-nowrap">
+            <i class="fas fa-user-plus me-1"></i>Add Account
+          </a>
         </div>
       </div>
 
@@ -3892,7 +3930,7 @@ def friends_page():
     incoming = Friendship.query.filter_by(receiver_id=u.id, status="pending").all()
     outgoing_ids = {f.receiver_id for f in Friendship.query.filter_by(requester_id=u.id, status="pending").all()}
     accepted_ids = friend_ids_for(u.id)
-    all_people = User.query.filter(User.id != u.id).all()
+    all_people = User.query.filter(User.id != u.id).order_by(User.id.desc()).all()
 
     body = render_template_string("""
     <div class="p-3">
