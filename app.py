@@ -2294,6 +2294,10 @@ def chat_thread(other_id):
           <div class="d-flex align-items-center gap-2 ${mineClass}" data-msg-id="${m.id}">
             <small class="text-muted" style="font-size:0.68rem;">${m.time}</small>
             ${mine ? `<span id="seen-tag-${m.id}" class="dm-seen-label">${m.is_read ? 'Seen' : ''}</span>` : ''}
+            ${!m.is_deleted ? `
+              <button type="button" onclick="deleteMsgAction(${m.id}, 'me')" class="btn btn-link p-0 text-muted text-decoration-none" style="font-size:0.68rem;">Delete for me</button>
+              ${mine ? `<button type="button" onclick="deleteMsgAction(${m.id}, 'everyone')" class="btn btn-link p-0 text-danger text-decoration-none" style="font-size:0.68rem;">Delete for everyone</button>` : ''}
+            ` : ''}
           </div>
         `;
         return wrap;
@@ -2646,36 +2650,30 @@ def chat_thread(other_id):
         }
       }
 
-      function startHold(msgId, isMine) {
-        pressTimer = setTimeout(async () => {
-          let mode = 'me';
-          if (isMine) {
-            const forEveryone = confirm('Press OK to Delete for everyone (within 48 hours), or Cancel to choose Delete for me.');
-            if (forEveryone) {
-              mode = 'everyone';
-            } else {
-              const forMe = confirm('Delete this message for me only?');
-              if (!forMe) return;
-              mode = 'me';
-            }
-          } else {
-            if (!confirm('Delete this message for me only?')) return;
-            mode = 'me';
-          }
+      async function deleteMsgAction(msgId, mode) {
+        if (mode === 'everyone') {
+          if (!confirm('Delete this message for everyone? (Only works within 48 hours of sending)')) return;
+        } else {
+          if (!confirm('Delete this message for you only?')) return;
+        }
+        const resp = await fetch(`/api/chat/message/${msgId}/delete`, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({mode})
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.ok) {
+          alert(data.error || 'Could not delete message.');
+          return;
+        }
+        const row = document.getElementById(`msg-row-${msgId}`);
+        if (row) row.remove();
+      }
 
-          const resp = await fetch(`/api/chat/message/${msgId}/delete`, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({mode})
-          });
-          const data = await resp.json().catch(() => ({}));
-          if (!resp.ok || !data.ok) {
-            alert(data.error || 'Could not delete message for everyone.');
-            return;
-          }
-          const row = document.getElementById(`msg-row-${msgId}`);
-          if (row) row.remove();
-        }, 5000);
+      function startHold(msgId, isMine) {
+        pressTimer = setTimeout(() => {
+          deleteMsgAction(msgId, isMine ? 'everyone' : 'me');
+        }, 800);
       }
       function cancelHold() { if (pressTimer) clearTimeout(pressTimer); }
 
