@@ -27,6 +27,27 @@ UPLOAD_DIR = os.path.join(app.root_path, "static", "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 db = SQLAlchemy(app)
+
+def ensure_chat_delete_columns():
+    try:
+        from sqlalchemy import inspect, text
+        insp = inspect(db.engine)
+        if "chat_message" not in insp.get_table_names():
+            return
+        existing = {c["name"] for c in insp.get_columns("chat_message")}
+        alter_stmts = []
+        if "deleted_for_sender" not in existing:
+            alter_stmts.append("ALTER TABLE chat_message ADD COLUMN deleted_for_sender BOOLEAN DEFAULT FALSE")
+        if "deleted_for_receiver" not in existing:
+            alter_stmts.append("ALTER TABLE chat_message ADD COLUMN deleted_for_receiver BOOLEAN DEFAULT FALSE")
+        if "deleted_for_everyone" not in existing:
+            alter_stmts.append("ALTER TABLE chat_message ADD COLUMN deleted_for_everyone BOOLEAN DEFAULT FALSE")
+        if alter_stmts:
+            with db.engine.begin() as conn:
+                for stmt in alter_stmts:
+                    conn.execute(text(stmt))
+    except Exception as e:
+        print(f"[schema check] {e}")
 LRD_RATE = 190.0
 
 # Embedded key from your Google AI Studio screenshot (replace with full copied key if needed)
@@ -198,6 +219,9 @@ class ChatMessage(db.Model):
     video_data = db.Column(db.Text, nullable=True)
     audio_data = db.Column(db.Text, nullable=True)
     is_deleted = db.Column(db.Boolean, default=False)
+    deleted_for_sender = db.Column(db.Boolean, default=False)
+    deleted_for_receiver = db.Column(db.Boolean, default=False)
+    deleted_for_everyone = db.Column(db.Boolean, default=False)
     expires_at = db.Column(db.DateTime, nullable=True)
     is_read = db.Column(db.Boolean, default=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -2596,13 +2620,34 @@ def chat_thread(other_id):
       }
 
       function startHold(msgId, isMine) {
-        if (!isMine) return;
         pressTimer = setTimeout(async () => {
-          if (confirm('Delete this message for everyone?')) {
-            await fetch(`/api/chat/message/${msgId}/delete`, {method: 'POST'});
-            const row = document.getElementById(`msg-row-${msgId}`);
-            if (row) row.remove();
+          let mode = 'me';
+          if (isMine) {
+            const forEveryone = confirm('Press OK to Delete for everyone (within 48 hours), or Cancel to choose Delete for me.');
+            if (forEveryone) {
+              mode = 'everyone';
+            } else {
+              const forMe = confirm('Delete this message for me only?');
+              if (!forMe) return;
+              mode = 'me';
+            }
+          } else {
+            if (!confirm('Delete this message for me only?')) return;
+            mode = 'me';
           }
+
+          const resp = await fetch(`/api/chat/message/${msgId}/delete`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({mode})
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.ok) {
+            alert(data.error || 'Could not delete message for everyone.');
+            return;
+          }
+          const row = document.getElementById(`msg-row-${msgId}`);
+          if (row) row.remove();
         }, 5000);
       }
       function cancelHold() { if (pressTimer) clearTimeout(pressTimer); }
@@ -2811,10 +2856,23 @@ def api_chat_messages(other_id):
     )
     if since_id > 0:
         q = q.filter(ChatMessage.id > since_id)
-    msgs = q.order_by(ChatMessage.created_at.asc()).all()
+    all_msgs = q.order_by(ChatMessage.created_at.asc()).all()
+    msgs = []
+    for m in all_msgs:
+        if bool(m.deleted_for_everyone):
+            continue
+        if m.sender_id == u.id and bool(m.deleted_for_sender):
+            continue
+        if m.receiver_id == u.id and bool(m.deleted_for_receiver):
+            continue
+        msgs.append(m)
 
-    read_rows = ChatMessage.query.with_entities(ChatMessage.id).filter_by(
-        sender_id=u.id, receiver_id=other_id, is_read=True, is_deleted=False
+    read_rows = ChatMessage.query.with_entities(ChatMessage.id).filter(
+        ChatMessage.sender_id == u.id,
+        ChatMessage.receiver_id == other_id,
+        ChatMessage.is_read.is_(True),
+        ChatMessage.is_deleted.is_(False),
+        ChatMessage.deleted_for_everyone.is_(False),
     ).all()
     read_ids = [r[0] for r in read_rows]
 
@@ -2826,7 +2884,7 @@ def api_chat_messages(other_id):
             "image_data": m.image_data,
             "video_data": m.video_data,
             "audio_data": m.audio_data,
-            "is_deleted": m.is_deleted,
+            "is_deleted": bool(m.is_deleted or m.deleted_for_everyone),
             "is_read": bool(m.is_read),
             "time": time_ago(m.created_at)
         } for m in msgs],
@@ -2860,15 +2918,43 @@ def api_chat_send(other_id):
 @app.route("/api/chat/message/<int:msg_id>/delete", methods=["POST"])
 def api_delete_msg(msg_id):
     u = current_user()
+    if not u:
+        return jsonify({"ok": False, "error": "Not logged in"}), 401
     m = db.session.get(ChatMessage, msg_id)
-    if u and m and m.sender_id == u.id:
+    if not m or (m.sender_id != u.id and m.receiver_id != u.id):
+        return jsonify({"ok": False, "error": "Message not found"}), 404
+
+    payload = request.get_json(silent=True) or {}
+    mode = (payload.get("mode") or request.args.get("mode") or "").strip().lower()
+    if not mode:
+        mode = "everyone" if payload.get("delete_for_everyone") else "me"
+
+    if mode == "everyone":
+        if m.sender_id != u.id:
+            return jsonify({"ok": False, "error": "Only the sender can delete for everyone."}), 403
+        created = m.created_at or datetime.utcnow()
+        age = datetime.utcnow() - created
+        if age > timedelta(hours=48):
+            return jsonify({
+                "ok": False,
+                "expired_window": True,
+                "error": "Delete for everyone is only available within 48 hours. Use Delete for me instead."
+            }), 400
+        m.deleted_for_everyone = True
         m.is_deleted = True
         m.body = None
         m.image_data = None
         m.video_data = None
         m.audio_data = None
         db.session.commit()
-    return jsonify({"ok": True})
+        return jsonify({"ok": True, "mode": "everyone"})
+
+    if m.sender_id == u.id:
+        m.deleted_for_sender = True
+    if m.receiver_id == u.id:
+        m.deleted_for_receiver = True
+    db.session.commit()
+    return jsonify({"ok": True, "mode": "me"})
 
 @app.route("/chat/<int:other_id>/pref")
 def chat_pref(other_id):
@@ -4058,6 +4144,7 @@ def search():
 
 with app.app_context():
     db.create_all()
+    ensure_chat_delete_columns()
     seed_data()
 
 if __name__ == "__main__":
