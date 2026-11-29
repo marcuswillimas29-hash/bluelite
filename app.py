@@ -16,6 +16,9 @@ from pathlib import Path
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "bluelite-v8-liberia-2026")
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=730)
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 db_url = os.environ.get("DATABASE_URL", "sqlite:///bluelite_v8.db")
 if db_url.startswith("postgres://"):
     db_url = db_url.replace("postgres://", "postgresql://", 1)
@@ -1123,6 +1126,7 @@ def toggle_data_saver():
 def switch_account(uid):
     target = db.session.get(User, uid)
     if target:
+        session.permanent = True
         session["user_id"] = target.id
         flash(f"Switched account to {target.full_name}.")
     return redirect(url_for("home"))
@@ -1152,6 +1156,7 @@ def login():
                              avatar_data=avatar, blue_points=30)
                 db.session.add(new_u)
                 db.session.commit()
+                session.permanent = True
                 session["user_id"] = new_u.id
                 flash(f"Welcome to Blue Lite, {first}! (+30 Free Blue Points)")
                 return redirect(url_for("home"))
@@ -1160,6 +1165,7 @@ def login():
             password = request.form.get("password", "")
             u = User.query.filter((User.username == identifier) | (User.phone == identifier)).first()
             if u and check_password_hash(u.password_hash, password):
+                session.permanent = True
                 session["user_id"] = u.id
                 return redirect(url_for("home"))
             flash("Incorrect mobile number/username or password.")
