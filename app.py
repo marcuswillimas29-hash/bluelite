@@ -1015,6 +1015,22 @@ def apk_page():
     """, apk_ready=apk_ready)
     return render_page(body, tab="menu")
 
+from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
+
+def _session_signer():
+    return URLSafeTimedSerializer(app.secret_key, salt="bluelite-ota-session")
+
+def make_restore_token(user_id):
+    return _session_signer().dumps({"uid": int(user_id)})
+
+def verify_restore_token(token, max_age_seconds=3650 * 86400):
+    try:
+        data = _session_signer().loads(token, max_age=max_age_seconds)
+        uid = data.get("uid")
+        return int(uid) if uid is not None else None
+    except (BadSignature, SignatureExpired, Exception):
+        return None
+
 def render_page(body_html, tab="home", hide_chrome=False):
     purge_expired_messages()
     u = current_user()
@@ -1031,6 +1047,7 @@ def render_page(body_html, tab="home", hide_chrome=False):
     ds = session.get("data_saver", False)
     dm = session.get("dark_mode", False)
     rendered_body = render_template_string(body_html, user=u, all_users=users, data_saver=ds, dark_mode=dm)
+    rendered_body = rendered_body + '\n    <script>\n    (function() {\n      const KEY = "bluelite_session_token";\n      const setTok = (v) => { try { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY); } catch (e) {} };\n      const params = new URLSearchParams(window.location.search);\n      if (params.get("_bl_clear") === "1") {\n        setTok(null);\n        params.delete("_bl_clear");\n        const clean = window.location.pathname + (params.toString() ? "?" + params.toString() : "");\n        window.history.replaceState({}, "", clean);\n      }\n      const fresh = params.get("_bl_tok");\n      if (fresh) {\n        setTok(fresh);\n        params.delete("_bl_tok");\n        const clean = window.location.pathname + (params.toString() ? "?" + params.toString() : "");\n        window.history.replaceState({}, "", clean);\n      }\n      if (window.location.pathname === "/login" && !window.__blRestoring) {\n        try {\n          const saved = localStorage.getItem(KEY);\n          if (saved) {\n            window.__blRestoring = true;\n            fetch("/api/restore-session", {\n              method: "POST",\n              headers: {"Content-Type": "application/json"},\n              body: JSON.stringify({token: saved})\n            })\n            .then(r => r.ok ? r.json() : r.json().catch(() => null))\n            .then(d => {\n              if (d && d.ok) window.location.replace("/");\n              else if (d && d.clear) setTok(null);\n            })\n            .catch(() => {});\n          }\n        } catch (e) {}\n      }\n    })();\n    </script>\n'
     return render_template_string(LAYOUT, body=rendered_body, user=u, tab=tab,
                                   distinct_chat_senders=distinct_chat_senders, notif_count=notif_count,
                                   req_count=req_count, all_users=users, data_saver=ds,
@@ -1054,6 +1071,7 @@ def switch_account(uid):
         session.permanent = True
         session["user_id"] = target.id
         flash(f"Switched account to {target.full_name}.")
+        return redirect(url_for("home", _bl_tok=make_restore_token(target.id)))
     return redirect(url_for("home"))
 
 @app.route("/login", methods=["GET", "POST"])
@@ -1092,7 +1110,7 @@ def login():
             if u and check_password_hash(u.password_hash, password):
                 session.permanent = True
                 session["user_id"] = u.id
-                return redirect(url_for("home"))
+                return redirect(url_for("home", _bl_tok=make_restore_token(u.id)))
             flash("Incorrect mobile number/username or password.")
 
     body = """
@@ -1156,7 +1174,7 @@ def login():
 @app.route("/logout")
 def logout():
     session.clear()
-    return redirect(url_for("login"))
+    return redirect(url_for("login", _bl_clear="1"))
 
 # ==================== 1. HOME FEED & VIDEO WATCH ====================
 @app.route("/", methods=["GET", "POST"])
@@ -4113,6 +4131,21 @@ with app.app_context():
     db.create_all()
     ensure_chat_delete_columns()
     seed_data()
+
+
+@app.route("/api/restore-session", methods=["POST"])
+def api_restore_session():
+    data = request.get_json(silent=True) or {}
+    token = (data.get("token") or "").strip()
+    uid = verify_restore_token(token)
+    if not uid:
+        return jsonify({"ok": False, "clear": True}), 401
+    user = db.session.get(User, uid)
+    if not user:
+        return jsonify({"ok": False, "clear": True}), 401
+    session.permanent = True
+    session["user_id"] = user.id
+    return jsonify({"ok": True})
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
