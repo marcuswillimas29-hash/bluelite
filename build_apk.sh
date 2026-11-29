@@ -15,6 +15,10 @@ trap 'rm -rf "$WORKDIR"' EXIT
 
 mkdir -p "$WORKDIR/res/values" "$WORKDIR/gen" "$WORKDIR/obj" "$WORKDIR/dex" "$WORKDIR/apk_work"
 
+if [ -d "$SRC_DIR/res" ]; then
+  cp -r "$SRC_DIR/res/." "$WORKDIR/res/"
+fi
+
 cat <<'RESEOF' > "$WORKDIR/res/values/styles.xml"
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
