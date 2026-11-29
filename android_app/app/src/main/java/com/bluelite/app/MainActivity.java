@@ -15,7 +15,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 public class MainActivity extends Activity {
-    private static final String APP_URL = "http://192.168.5.107:5000/";
+    private static final String APP_URL = "https://bluelite.onrender.com/";
     private static final int FILE_CHOOSER_REQUEST_CODE = 1001;
     private static final int MEDIA_PERMISSIONS_REQUEST_CODE = 1002;
 
