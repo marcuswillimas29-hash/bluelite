@@ -558,100 +558,24 @@ def get_or_create_shared_pref(u1_id, u2_id):
     return pref
 
 def seed_data():
-    if User.query.first():
-        return
-    u1 = User(
-        full_name="Icee M. Williams", username="icee", phone="+231770001111",
-        birthday="2006-04-12", city="Monrovia, Liberia",
-        bio="Founder of Blue Lite • Building for Liberia & the World",
-        password_hash=generate_password_hash("123456"), avatar_color="#1877f2",
-        avatar_url="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300&q=80",
-        is_verified=True, blue_points=150
-    )
-    u2 = User(
-        full_name="Martha Kollie", username="martha", phone="+231880002222",
-        birthday="2005-11-26", city="Sinkor, Monrovia",
-        bio="Verified Boutique & Tech Vendor in Monrovia",
-        password_hash=generate_password_hash("123456"), avatar_color="#059669",
-        avatar_url="https://images.unsplash.com/photo-1531123897727-8f129e1688ce?w=300&q=80",
-        is_verified=True, blue_points=90
-    )
-    u3 = User(
-        full_name="Kwame Mensah", username="kwame", phone="+233240003333",
-        birthday="2003-08-19", city="Accra, Ghana",
-        bio="West Africa Creator & Comedy Filmmaker",
-        password_hash=generate_password_hash("123456"), avatar_color="#7c3aed",
-        avatar_url="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=300&q=80",
-        is_verified=True, blue_points=75
-    )
-    u4 = User(
-        full_name="Sarah Johnson", username="sarah", phone="+12025550199",
-        birthday="2004-02-09", city="Atlanta, USA",
-        bio="Liberian Diaspora • Sending love back home",
-        password_hash=generate_password_hash("123456"), avatar_color="#db2777",
-        avatar_url="https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=300&q=80",
-        is_verified=False, blue_points=60
-    )
-    db.session.add_all([u1, u2, u3, u4])
-    db.session.commit()
-
-    p1 = Page(name="Liberia Tech & Hustle TV", category="Media & Tech Channel",
-              about="App demos, coding tutorials, and youth business stories in Liberia.",
-              badge_color="#1877f2", is_verified=True, owner_id=u1.id)
-    p2 = Page(name="West Africa Comedy & Vibes", category="Entertainment Channel",
-              about="Trending skits, street interviews, music, and lifestyle across Africa.",
-              badge_color="#e11d48", is_verified=True, owner_id=u3.id)
-    db.session.add_all([p1, p2])
-    db.session.commit()
-
-    db.session.add_all([
-        Story(user_id=u1.id, caption="Blue Lite v8 is live! Blue AI & Custom AIs ready.", bg_color="#1877f2"),
-        Story(user_id=u2.id, caption="New stock just arrived in Sinkor! Tap Market tab.", bg_color="#059669"),
-        Story(user_id=u3.id, caption="New comedy & travel clip uploaded on Watch!", bg_color="#7c3aed"),
-    ])
-
-    db.session.add_all([
-        Post(user_id=u2.id, location="Sinkor, Monrovia", privacy="Public",
-             tags="monrovia, market, beach, morning, liberia",
-             image_url="https://images.unsplash.com/photo-1542838132-92c53300491e?w=800&q=80",
-             content="Good morning Monrovia! Tap any photo to view full screen and download it."),
-        Post(user_id=u1.id, page_id=p1.id, location="Monrovia, Liberia", privacy="Public", views=2450,
-             tags="tech, liberia, video, coding, app, bluelite",
-             video_url="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
-             content="Building the future of Liberian tech! Watch and search any video topic right inside Blue Lite."),
-        Post(user_id=u3.id, page_id=p2.id, location="Accra, Ghana", privacy="Public", views=5120,
-             tags="comedy, africa, fun, music, travel, vibes",
-             video_url="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4",
-             content="Weekend energy from Accra to Monrovia! Follow West Africa Comedy & Vibes for daily entertainment."),
-        Post(user_id=u4.id, location="Atlanta, USA", privacy="Public",
-             tags="diaspora, coffee, lifestyle, friends",
-             image_url="https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=800&q=80",
-             content="Morning coffee before starting the day. Missing Liberian beaches and palm butter back home!"),
-    ])
-
-    db.session.add_all([
-        MarketItem(seller_id=u2.id, title="iPhone 13 (128GB Factory Unlocked)", currency="USD", price=340.00,
-                   area="Sinkor, Monrovia", category="Phones & Tech", is_featured=True,
-                   image_url="https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=700&q=80",
-                   description="Factory unlocked, 89% battery health, charger and receipt included."),
-        MarketItem(seller_id=u3.id, title="Classic Men Sneakers (Sizes 41–45)", currency="LRD", price=4800.00,
-                   area="Red Light, Paynesville", category="Clothes & Shoes", is_featured=False,
-                   image_url="https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=700&q=80",
-                   description="Durable everyday sneakers. Instant delivery around Monrovia & Paynesville."),
-    ])
-
-    db.session.add_all([
-        StudyNote(author_id=u1.id, subject="Physics", title="Newton's Laws of Motion (WASSCE Summary)",
-                  content="1st Law (Inertia): A body remains at rest or uniform motion unless acted on by a net external force.\n2nd Law: F = m × a.\n3rd Law: For every action, there is an equal and opposite reaction."),
-        StudyNote(author_id=u1.id, subject="Economics", title="Inflation & Central Bank Monetary Tools",
-                  content="Inflation is a persistent rise in the general price level. Controlled via interest rates, open market operations, and reserve requirements."),
-    ])
-
-    db.session.add(AIChatMessage(
-        user_id=u1.id, ai_bot_id=None, sender="ai",
-        body="Hey! I'm Blue AI. Ask me anything—creative ideas, study help, quick math, or general chat."
-    ))
-    db.session.commit()
+    # Remove legacy demo accounts and their seeded sample content if present
+    demo_usernames = ["icee", "martha", "kwame", "sarah"]
+    demo_users = User.query.filter(User.username.in_(demo_usernames)).all()
+    if demo_users:
+        demo_ids = [u.id for u in demo_users]
+        demo_pages = Page.query.filter(Page.owner_id.in_(demo_ids)).all()
+        demo_page_ids = [pg.id for pg in demo_pages]
+        Post.query.filter(Post.user_id.in_(demo_ids)).delete(synchronize_session=False)
+        if demo_page_ids:
+            Post.query.filter(Post.page_id.in_(demo_page_ids)).delete(synchronize_session=False)
+            Page.query.filter(Page.id.in_(demo_page_ids)).delete(synchronize_session=False)
+        Story.query.filter(Story.user_id.in_(demo_ids)).delete(synchronize_session=False)
+        MarketItem.query.filter(MarketItem.seller_id.in_(demo_ids)).delete(synchronize_session=False)
+        StudyNote.query.filter(StudyNote.author_id.in_(demo_ids)).delete(synchronize_session=False)
+        AIChatMessage.query.filter(AIChatMessage.user_id.in_(demo_ids)).delete(synchronize_session=False)
+        User.query.filter(User.id.in_(demo_ids)).delete(synchronize_session=False)
+        db.session.commit()
+    return
 
 # ==================== PWA MANIFEST & SERVICE WORKER ====================
 @app.route("/manifest.json")
@@ -1182,13 +1106,10 @@ def login():
       <div class="bg-white rounded-4 shadow-sm p-3 mb-3">
         <form method="post">
           <input type="hidden" name="action" value="login" />
-          <input type="text" name="identifier" class="form-control form-control-lg mb-2 fs-6" placeholder="Mobile number or username (demo: icee)" required />
-          <input type="password" name="password" class="form-control form-control-lg mb-3 fs-6" placeholder="Password (demo: 123456)" required />
+          <input type="text" name="identifier" class="form-control form-control-lg mb-2 fs-6" placeholder="Mobile number or username" required />
+          <input type="password" name="password" class="form-control form-control-lg mb-3 fs-6" placeholder="Password" required />
           <button class="btn btn-primary btn-lg w-100 fw-bold fs-6 mb-2">Log In</button>
         </form>
-        <div class="text-center border-bottom pb-3 mb-3">
-          <small class="text-primary">Demo accounts: <strong>icee</strong>, <strong>martha</strong>, <strong>kwame</strong> (pass: <strong>123456</strong>)</small>
-        </div>
         <div class="text-center">
           <button class="btn btn-success fw-bold px-4 py-2 rounded-3" data-bs-toggle="modal" data-bs-target="#signupModal">Create New Account</button>
         </div>
