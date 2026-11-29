@@ -426,9 +426,29 @@ def ask_ai_engine(prompt_text, bot_name="Blue AI", persona=None, image_path=None
     return _local_smart_reply(clean_prompt, bot_name=bot_name, persona=persona)
 
 # ==================== FILE & MEDIA HELPERS ====================
-def _save_bytes_to_upload(raw_bytes, filename_hint="upload.bin", default_ext=".bin"):
+def _persist_in_db():
+    return bool(os.environ.get("DATABASE_URL"))
+
+def _guess_mime(filename_hint="", default_ext=".bin", provided_mime=None):
+    if provided_mime and "/" in provided_mime:
+        return provided_mime.split(";")[0].strip().lower()
+    ext = os.path.splitext(secure_filename(filename_hint or ""))[1].lower() or (default_ext or ".bin").lower()
+    mime_map = {
+        ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+        ".webp": "image/webp", ".gif": "image/gif",
+        ".webm": "audio/webm", ".ogg": "audio/ogg", ".m4a": "audio/mp4",
+        ".mp3": "audio/mpeg", ".wav": "audio/wav",
+        ".mp4": "video/mp4", ".mov": "video/quicktime",
+    }
+    return mime_map.get(ext, "application/octet-stream")
+
+def _save_bytes_to_upload(raw_bytes, filename_hint="", default_ext=".bin", provided_mime=None):
     if not raw_bytes:
         return None
+    mime = _guess_mime(filename_hint, default_ext, provided_mime)
+    # Persist images and audio clips in PostgreSQL when DATABASE_URL is set so they survive Render restarts.
+    if _persist_in_db() and (mime.startswith("image/") or mime.startswith("audio/")) and len(raw_bytes) <= 2_500_000:
+        return f"data:{mime};base64,{base64.b64encode(raw_bytes).decode('ascii')}"
     safe_name = secure_filename(filename_hint or "")
     _, ext = os.path.splitext(safe_name)
     if not ext:
@@ -445,7 +465,12 @@ def save_uploaded_file(file_storage, default_ext=".bin"):
     raw = file_storage.read()
     if not raw:
         return None
-    return _save_bytes_to_upload(raw, file_storage.filename, default_ext=default_ext)
+    return _save_bytes_to_upload(
+        raw,
+        file_storage.filename,
+        default_ext=default_ext,
+        provided_mime=getattr(file_storage, "mimetype", None),
+    )
 
 def save_data_url_media(data_url):
     if not data_url:
@@ -463,7 +488,9 @@ def save_data_url_media(data_url):
         }
         ext = ext_map.get(mime, ".bin")
         raw = base64.b64decode(b64_part)
-        return _save_bytes_to_upload(raw, f"media{ext}", default_ext=ext)
+        if _persist_in_db() and (mime.startswith("image/") or mime.startswith("audio/")) and len(raw) <= 2_500_000:
+            return f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
+        return _save_bytes_to_upload(raw, f"media{ext}", default_ext=ext, provided_mime=mime)
     except Exception:
         return None
 
