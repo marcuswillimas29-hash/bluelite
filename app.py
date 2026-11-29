@@ -348,6 +348,9 @@ def ask_ai_engine(prompt_text, bot_name="Blue AI", persona=None, image_path=None
     models = [
         "gemini-3.5-flash-lite",
         "gemini-3.8-flash",
+        "gemini-3.1-flash-lite",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
     ]
     payload = {
         "system_instruction": {"parts": [{"text": system_instruction}]},
@@ -363,29 +366,40 @@ def ask_ai_engine(prompt_text, bot_name="Blue AI", persona=None, image_path=None
     import time
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        try:
-            req = urllib.request.Request(url, data=body_bytes, headers=headers, method="POST")
-            with urllib.request.urlopen(req, timeout=12) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                candidates = data.get("candidates") or []
-                if candidates:
-                    c_parts = (candidates[0].get("content") or {}).get("parts") or []
-                    text_out = "".join(pt.get("text", "") for pt in c_parts).strip()
-                    if text_out:
-                        print(f"[BlueAI] fast reply via {model} ({len(text_out)} chars)", flush=True)
-                        return text_out
-        except urllib.error.HTTPError as e:
-            if e.code in (429, 500, 502, 503, 504):
-                time.sleep(0.25)
-                continue
-            break
-        except Exception:
-            time.sleep(0.25)
-            continue
+        for attempt in range(2):
+            try:
+                req = urllib.request.Request(url, data=body_bytes, headers=headers, method="POST")
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                    candidates = data.get("candidates") or []
+                    if candidates:
+                        c_parts = (candidates[0].get("content") or {}).get("parts") or []
+                        text_out = "".join(pt.get("text", "") for pt in c_parts).strip()
+                        if text_out:
+                            print(f"[BlueAI] reply via {model} ({len(text_out)} chars)", flush=True)
+                            return text_out
+                    print(f"[BlueAI] empty candidates from {model}: {str(data)[:250]}", flush=True)
+                    break
+            except urllib.error.HTTPError as e:
+                err_body = ""
+                try:
+                    err_body = e.read().decode("utf-8", errors="replace")[:300]
+                except Exception:
+                    pass
+                print(f"[BlueAI] HTTPError {e.code} on {model} (try {attempt + 1}): {err_body}", flush=True)
+                if e.code in (429, 500, 502, 503, 504) and attempt == 0:
+                    time.sleep(0.6)
+                    continue
+                break
+            except Exception as exc:
+                print(f"[BlueAI] error on {model} (try {attempt + 1}): {type(exc).__name__}: {exc}", flush=True)
+                if attempt == 0:
+                    time.sleep(0.6)
+                    continue
+                break
 
-    print("[BlueAI] fast fallback to local reply", flush=True)
+    print("[BlueAI] falling back to local reply", flush=True)
     return _local_smart_reply(clean_prompt, bot_name=bot_name, persona=persona)
-
 
 # ==================== FILE & MEDIA HELPERS ====================
 def _save_bytes_to_upload(raw_bytes, filename_hint="upload.bin", default_ext=".bin"):
