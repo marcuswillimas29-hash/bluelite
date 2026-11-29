@@ -537,12 +537,9 @@ def friend_ids_for(user_id):
     return {r.receiver_id if r.requester_id == user_id else r.requester_id for r in rows}
 
 def purge_expired_messages():
-    now = datetime.utcnow()
-    expired = ChatMessage.query.filter(ChatMessage.expires_at.isnot(None), ChatMessage.expires_at <= now).all()
-    if expired:
-        for m in expired:
-            db.session.delete(m)
-        db.session.commit()
+    # Messages are permanent: clear any legacy expires_at timestamps without deleting messages.
+    ChatMessage.query.filter(ChatMessage.expires_at.isnot(None)).update({"expires_at": None}, synchronize_session=False)
+    db.session.commit()
 
 def get_or_create_shared_pref(u1_id, u2_id):
     low_id, high_id = min(u1_id, u2_id), max(u1_id, u2_id)
@@ -2928,9 +2925,9 @@ def api_chat_send(other_id):
     aud = save_data_url_media(data.get("audio_data"))
 
     pref = get_or_create_shared_pref(u.id, other_id)
+    if pref and pref.disappear_seconds:
+        pref.disappear_seconds = 0
     exp = None
-    if pref and pref.disappear_seconds > 0:
-        exp = datetime.utcnow() + timedelta(seconds=pref.disappear_seconds)
 
     msg = ChatMessage(
         sender_id=u.id, receiver_id=other_id, body=body or None,
