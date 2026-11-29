@@ -527,7 +527,10 @@ def current_user():
     return u
 
 def notify(user_id, text):
-    db.session.add(Notification(user_id=user_id, text=text))
+    if not user_id or not text:
+        return
+    clean_text = " ".join(str(text).split())[:220]
+    db.session.add(Notification(user_id=user_id, text=clean_text))
 
 def friend_ids_for(user_id):
     rows = Friendship.query.filter(
@@ -1252,6 +1255,9 @@ def home():
             )
             u.blue_points += 5
             db.session.add(post)
+            for conn_id in friend_ids_for(u.id):
+                if conn_id != u.id:
+                    notify(conn_id, f"{u.full_name} shared a new post.")
             db.session.commit()
             flash("Posted! (+5 Blue Points)")
         return redirect(url_for("home"))
@@ -1526,23 +1532,34 @@ def react_post(post_id):
     u = current_user()
     if not u:
         return redirect(url_for("login"))
+    post_obj = db.session.get(Post, post_id)
     emoji = request.args.get("emoji", "👍")
     existing = PostReaction.query.filter_by(post_id=post_id, user_id=u.id).first()
+    should_notify = False
     if existing:
         if existing.emoji == emoji:
             db.session.delete(existing)
         else:
             existing.emoji = emoji
+            should_notify = True
     else:
         db.session.add(PostReaction(post_id=post_id, user_id=u.id, emoji=emoji))
+        should_notify = True
+    if should_notify and post_obj and post_obj.user_id != u.id:
+        notify(post_obj.user_id, f"{u.full_name} reacted {emoji} to your post.")
     db.session.commit()
     return redirect(request.referrer or url_for("home"))
 
 @app.route("/post/<int:post_id>/comment", methods=["POST"])
 def comment_post(post_id):
     u = current_user()
-    if u and request.form.get("body"):
-        db.session.add(PostComment(post_id=post_id, user_id=u.id, body=request.form["body"].strip()))
+    body_txt = (request.form.get("body") or "").strip()
+    if u and body_txt:
+        db.session.add(PostComment(post_id=post_id, user_id=u.id, body=body_txt))
+        post_obj = db.session.get(Post, post_id)
+        if post_obj and post_obj.user_id != u.id:
+            preview = body_txt[:60] + ("..." if len(body_txt) > 60 else "")
+            notify(post_obj.user_id, f"{u.full_name} commented: '{preview}'")
         db.session.commit()
     return redirect(request.referrer or url_for("home"))
 
