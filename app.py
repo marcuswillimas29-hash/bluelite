@@ -16,7 +16,8 @@ from pathlib import Path
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "bluelite-v8-liberia-2026")
-app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=730)
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=3650)
+app.config["SESSION_REFRESH_EACH_REQUEST"] = True
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 db_url = os.environ.get("DATABASE_URL", "sqlite:///bluelite_v8.db")
