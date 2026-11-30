@@ -74,7 +74,7 @@ class User(db.Model):
     birthday = db.Column(db.String(20), default="2004-05-15")
     gender = db.Column(db.String(20), default="Not specified")
     city = db.Column(db.String(80), default="Monrovia, Liberia")
-    bio = db.Column(db.String(200), default="Connected on Blue Lite")
+    bio = db.Column(db.String(200), default="Connected on Blue")
     password_hash = db.Column(db.String(255), nullable=False)
     avatar_color = db.Column(db.String(20), default="#1877f2")
     avatar_data = db.Column(db.Text, nullable=True)
@@ -356,7 +356,7 @@ def ask_ai_engine(prompt_text, bot_name="Blue AI", persona=None, image_path=None
         clean_prompt = "Please look at this picture and help me with what is in it."
 
     system_instruction = persona or (
-        f"You are {bot_name}, a fast, helpful assistant inside Blue Lite. "
+        f"You are {bot_name}, a fast, helpful assistant inside Blue. "
         "Keep answers clear, direct, and concise unless asked for a long explanation."
     )
 
@@ -629,8 +629,8 @@ def seed_data():
 @app.route("/manifest.json")
 def manifest():
     return jsonify({
-        "name": "Blue Lite",
-        "short_name": "Blue Lite",
+        "name": "Blue",
+        "short_name": "Blue",
         "start_url": "/",
         "display": "standalone",
         "background_color": "#ffffff",
@@ -656,7 +656,7 @@ LAYOUT = """
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#1877f2" />
   <link rel="manifest" href="/manifest.json" />
-  <title>Blue Lite</title>
+  <title>Blue</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet" />
   <style>
@@ -756,7 +756,7 @@ LAYOUT = """
   {% if user and not hide_chrome %}
   <div class="top-bar">
     <a href="{{ url_for('home') }}" class="brand-logo">
-      Blue Lite <span class="brand-bolt"><i class="fas fa-bolt"></i></span>
+      Blue <span class="brand-bolt"><i class="fas fa-bolt"></i></span>
     </a>
     <div class="d-flex align-items-center gap-1">
       <a href="{{ url_for('toggle_data_saver') }}" class="btn btn-sm {{ 'btn-warning' if data_saver else 'btn-light' }} rounded-pill px-2 py-1" style="font-size:0.68rem;">
@@ -839,7 +839,7 @@ LAYOUT = """
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content rounded-4">
         <div class="modal-header border-0 pb-0">
-          <h6 class="modal-title fw-bold">Search Blue Lite</h6>
+          <h6 class="modal-title fw-bold">Search Blue</h6>
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
         <div class="modal-body">
@@ -1076,9 +1076,9 @@ def apk_page():
     body = render_template_string("""
     <div class="p-3">
       <div class="bg-white rounded-4 p-3 shadow-sm mb-3">
-        <h5 class="fw-bold mb-1"><i class="fab fa-android text-success me-1"></i> Blue Lite Android App (.APK)</h5>
+        <h5 class="fw-bold mb-1"><i class="fab fa-android text-success me-1"></i> Blue Android App (.APK)</h5>
         <p class="small text-secondary mb-3">
-          Install Blue Lite as a Progressive Web App right from your mobile browser, or download the compiled Android <code>.apk</code> package once built on your server.
+          Install Blue as a Progressive Web App right from your mobile browser, or download the compiled Android <code>.apk</code> package once built on your server.
         </p>
         <div class="mb-3">
           <label class="form-label small fw-bold mb-1">Direct APK Link</label>
@@ -1185,7 +1185,7 @@ def login():
                 db.session.commit()
                 session.permanent = True
                 session["user_id"] = new_u.id
-                flash(f"Welcome to Blue Lite, {first}! (+30 Free Blue Points)")
+                flash(f"Welcome to Blue, {first}! (+30 Free Blue Points)")
                 return redirect(url_for("home"))
         else:
             raw_id = request.form.get("identifier", "").strip()
@@ -1211,7 +1211,7 @@ def login():
     <div class="p-3 pt-4">
       <div class="text-center mb-4">
         <h1 class="fw-bolder text-primary mb-1" style="font-size:2.3rem; letter-spacing:-1px;">
-          Blue Lite <i class="fas fa-bolt"></i>
+          Blue <i class="fas fa-bolt"></i>
         </h1>
         <p class="text-dark px-2">Connect globally, chat live, use Blue AI, watch videos, buy & sell, and prepare for WASSCE.</p>
       </div>
@@ -3561,7 +3561,7 @@ def learn():
       <div class="d-flex justify-content-between align-items-center mb-2">
         <div>
           <h5 class="fw-bold mb-0"><i class="fas fa-book text-primary me-1"></i> Books Library</h5>
-          <small class="text-muted">Search books and read directly inside Blue Lite</small>
+          <small class="text-muted">Search books and read directly inside Blue</small>
         </div>
       </div>
 
@@ -3585,7 +3585,7 @@ def learn():
       </div>
 
       <h6 class="fw-bold text-secondary small text-uppercase mb-2">
-        {{ 'Matching Blue Lite Books' if q else 'Featured Books in Blue Lite' }} ({{ local_matches|length }})
+        {{ 'Matching Blue Books' if q else 'Featured Books in Blue' }} ({{ local_matches|length }})
       </h6>
 
       {% if local_matches %}
