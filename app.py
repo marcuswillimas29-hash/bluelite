@@ -1433,7 +1433,7 @@ def home():
           </video>
           <div class="d-flex flex-wrap gap-2 mt-2">
             <a href="{{ url_for('creator_videos', uid=p.user_id) }}" class="btn btn-sm btn-light border rounded-pill">
-              <i class="fas fa-film text-primary me-1"></i>All Videos by {{ p.author.full_name.split()[0] }}
+              <i class="fas fa-film text-primary me-1"></i>All Videos by {{ (p.user.full_name.split()[0] if p.user and p.user.full_name else 'Creator') }}
             </a>
             <a href="{{ vsrc }}" download="bluelite_video_{{ p.id }}.mp4" class="btn btn-sm btn-outline-secondary rounded-pill">
               <i class="fas fa-download me-1"></i>Download
