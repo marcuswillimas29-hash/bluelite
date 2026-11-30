@@ -1174,7 +1174,7 @@ def login():
       <div class="bg-white rounded-4 shadow-sm p-3 mb-3">
         <form method="post">
           <input type="hidden" name="action" value="login" />
-          <input type="text" name="identifier" class="form-control form-control-lg mb-2 fs-6" placeholder="Mobile number or username" required />
+          <input type="text" name="identifier" autocomplete="username" class="form-control form-control-lg mb-2 fs-6" placeholder="Mobile number or username" required />
           <input type="password" name="password" class="form-control form-control-lg mb-3 fs-6" placeholder="Password" required />
           <button class="btn btn-primary btn-lg w-100 fw-bold fs-6 mb-2">Log In</button>
         </form>
@@ -1242,11 +1242,11 @@ def add_account():
         <form method="POST">
           <div class="mb-3">
             <label class="form-label small fw-semibold">Mobile Number or Username</label>
-            <input type="text" name="identifier" class="form-control rounded-3" required placeholder="Mobile number or @username">
+            <input type="text" name="identifier" autocomplete="username" class="form-control rounded-3" required placeholder="Mobile number or @username">
           </div>
           <div class="mb-3">
             <label class="form-label small fw-semibold">Password</label>
-            <input type="password" name="password" class="form-control rounded-3" required placeholder="Password">
+            <input type="password" name="password" autocomplete="current-password" class="form-control rounded-3" required placeholder="Password">
           </div>
           <button type="submit" class="btn btn-primary w-100 rounded-pill fw-semibold">Sign In</button>
           <a href="{{ url_for('menu_page') }}" class="btn btn-light w-100 rounded-pill mt-2">Back to Menu</a>
