@@ -466,8 +466,35 @@ def _save_bytes_to_upload(raw_bytes, filename_hint="", default_ext=".bin", provi
 def save_uploaded_file(file_storage, default_ext=".bin"):
     if not file_storage or not file_storage.filename:
         return None
-    chunks = []
+    mime = _guess_mime(
+        file_storage.filename,
+        default_ext,
+        getattr(file_storage, "mimetype", None),
+    )
     stream = getattr(file_storage, "stream", None) or file_storage
+    if mime.startswith("video/"):
+        safe_name = secure_filename(file_storage.filename or "")
+        _, ext = os.path.splitext(safe_name)
+        if not ext:
+            ext = default_ext
+        fname = f"{uuid.uuid4().hex}{ext.lower()}"
+        full_path = os.path.join(UPLOAD_DIR, fname)
+        total_bytes = 0
+        with open(full_path, "wb") as out:
+            while True:
+                chunk = stream.read(262144)
+                if not chunk:
+                    break
+                out.write(chunk)
+                total_bytes += len(chunk)
+        if total_bytes == 0:
+            try:
+                os.remove(full_path)
+            except OSError:
+                pass
+            return None
+        return f"/static/uploads/{fname}"
+    chunks = []
     while True:
         chunk = stream.read(65536)
         if not chunk:
