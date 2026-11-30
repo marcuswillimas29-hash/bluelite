@@ -527,6 +527,12 @@ def is_online(u):
 
 app.jinja_env.globals.update(time_ago=time_ago, dual_price=dual_price, is_online=is_online)
 
+def _bind_clean_session(user_id):
+    session.clear()
+    session.permanent = True
+    session["user_id"] = int(user_id)
+    session["sid"] = uuid.uuid4().hex
+
 def current_user():
     uid = session.get("user_id")
     if not uid:
@@ -1118,10 +1124,9 @@ def switch_account(uid):
         return redirect(url_for("login"))
     target = db.session.get(User, uid)
     if target:
-        session.permanent = True
-        session["user_id"] = target.id
+        _bind_clean_session(target.id)
         flash(f"Switched account to {target.full_name}.")
-        return redirect(url_for("home", _bl_tok=make_restore_token(target.id)))
+        return redirect(url_for("home"))
     return redirect(url_for("home"))
 
 @app.route("/login", methods=["GET", "POST"])
@@ -1160,7 +1165,7 @@ def login():
             if u and check_password_hash(u.password_hash, password):
                 session.permanent = True
                 session["user_id"] = u.id
-                return redirect(url_for("home", _bl_tok=make_restore_token(u.id)))
+                return redirect(url_for("home"))
             flash("Incorrect mobile number/username or password.")
 
     body = """
@@ -1229,10 +1234,9 @@ def add_account():
         password = request.form.get("password") or ""
         u = User.query.filter((User.username == identifier) | (User.phone == identifier)).first()
         if u and check_password_hash(u.password_hash, password):
-            session.permanent = True
-            session["user_id"] = u.id
+            _bind_clean_session(u.id)
             flash(f"Signed in as {u.full_name}.")
-            return redirect(url_for("home", _bl_tok=make_restore_token(u.id)))
+            return redirect(url_for("home"))
         flash("Incorrect mobile number/username or password.")
     body = """
     <div class="p-3 pt-4">
@@ -4300,6 +4304,15 @@ def creator_videos(uid):
     </div>
     """, creator=creator, creator_posts=creator_posts)
     return render_page(body, tab="home")
+
+
+@app.after_request
+def _set_no_cache_headers(response):
+    if current_user() or request.path in ("/login", "/add-account", "/logout"):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+    return response
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
