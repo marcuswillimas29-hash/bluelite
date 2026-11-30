@@ -433,6 +433,14 @@ def ask_ai_engine(prompt_text, bot_name="Blue AI", persona=None, image_path=None
 def _persist_in_db():
     return bool(os.environ.get("DATABASE_URL"))
 
+
+def _norm_username(val):
+    return (val or "").strip().lstrip("@").lower()
+
+def _norm_phone(val):
+    digits = re.sub(r"\D+", "", val or "")
+    return digits
+
 def _guess_mime(filename_hint="", default_ext=".bin", provided_mime=None):
     if provided_mime and "/" in provided_mime:
         return provided_mime.split(";")[0].strip().lower()
@@ -1159,7 +1167,7 @@ def login():
             last = request.form.get("last_name", "").strip()
             full_name = f"{first} {last}".strip()
             phone = request.form.get("phone", "").strip()
-            username = request.form.get("username", "").strip().lower() or first.lower() + str(int(datetime.utcnow().timestamp()))[-3:]
+            username = _norm_username(request.form.get("username", "")) or first.lower() + str(int(datetime.utcnow().timestamp()))[-3:]
             birthday = request.form.get("birthday", "2004-05-15")
             gender = request.form.get("gender", "Not specified")
             city = request.form.get("city", "Monrovia, Liberia").strip()
@@ -1180,9 +1188,19 @@ def login():
                 flash(f"Welcome to Blue Lite, {first}! (+30 Free Blue Points)")
                 return redirect(url_for("home"))
         else:
-            identifier = request.form.get("identifier", "").strip().lower()
+            raw_id = request.form.get("identifier", "").strip()
+            uname_id = _norm_username(raw_id)
+            phone_id = _norm_phone(raw_id)
             password = request.form.get("password", "")
-            u = User.query.filter((User.username == identifier) | (User.phone == identifier)).first()
+            u = None
+            if uname_id:
+                u = User.query.filter(User.username == uname_id).first()
+            if not u and phone_id:
+                for cand in User.query.filter(User.phone.isnot(None)).all():
+                    c_digits = _norm_phone(cand.phone)
+                    if c_digits and (c_digits == phone_id or c_digits.endswith(phone_id) or phone_id.endswith(c_digits)):
+                        u = cand
+                        break
             if u and check_password_hash(u.password_hash, password):
                 session.permanent = True
                 session["user_id"] = u.id
@@ -1251,9 +1269,19 @@ def login():
 @app.route("/add-account", methods=["GET", "POST"])
 def add_account():
     if request.method == "POST":
-        identifier = (request.form.get("identifier") or "").strip().lower()
+        raw_id = (request.form.get("identifier") or "").strip()
+        uname_id = _norm_username(raw_id)
+        phone_id = _norm_phone(raw_id)
         password = request.form.get("password") or ""
-        u = User.query.filter((User.username == identifier) | (User.phone == identifier)).first()
+        u = None
+        if uname_id:
+            u = User.query.filter(User.username == uname_id).first()
+        if not u and phone_id:
+            for cand in User.query.filter(User.phone.isnot(None)).all():
+                c_digits = _norm_phone(cand.phone)
+                if c_digits and (c_digits == phone_id or c_digits.endswith(phone_id) or phone_id.endswith(c_digits)):
+                    u = cand
+                    break
         if u and check_password_hash(u.password_hash, password):
             _bind_clean_session(u.id)
             flash(f"Signed in as {u.full_name}.")
