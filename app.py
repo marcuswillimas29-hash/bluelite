@@ -466,7 +466,14 @@ def _save_bytes_to_upload(raw_bytes, filename_hint="", default_ext=".bin", provi
 def save_uploaded_file(file_storage, default_ext=".bin"):
     if not file_storage or not file_storage.filename:
         return None
-    raw = file_storage.read()
+    chunks = []
+    stream = getattr(file_storage, "stream", None) or file_storage
+    while True:
+        chunk = stream.read(65536)
+        if not chunk:
+            break
+        chunks.append(chunk)
+    raw = b"".join(chunks)
     if not raw:
         return None
     return _save_bytes_to_upload(
@@ -950,6 +957,47 @@ LAYOUT = """
     });
   })();
 </script>
+
+<script>
+(function() {
+  function pauseOtherVideos(activeVid) {
+    document.querySelectorAll("video").forEach(function(v) {
+      if (v !== activeVid && !v.paused) {
+        try { v.pause(); } catch (e) {}
+      }
+    });
+  }
+
+  document.addEventListener("play", function(ev) {
+    var target = ev.target;
+    if (target && target.tagName === "VIDEO") {
+      pauseOtherVideos(target);
+    }
+  }, true);
+
+  document.addEventListener("click", function(ev) {
+    var vid = ev.target && ev.target.closest ? ev.target.closest("video") : null;
+    if (vid) {
+      pauseOtherVideos(vid);
+    }
+  }, true);
+
+  document.addEventListener("submit", function(ev) {
+    var form = ev.target;
+    if (!form || form.tagName !== "FORM") return;
+    var fileInput = form.querySelector("input[type='file']");
+    if (fileInput && fileInput.files && fileInput.files.length > 0) {
+      var btn = form.querySelector("button[type='submit']");
+      if (btn && !btn.dataset.blUploading) {
+        btn.dataset.blUploading = "1";
+        btn.disabled = true;
+        btn.innerHTML = "<i class='fas fa-spinner fa-spin me-1'></i>Uploading...";
+      }
+    }
+  }, true);
+})();
+</script>
+
 </body>
 </html>
 """
@@ -1048,7 +1096,6 @@ def render_page(body_html, tab="home", hide_chrome=False):
     dm = session.get("dark_mode", False)
     rendered_body = render_template_string(body_html, user=u, all_users=users, data_saver=ds, dark_mode=dm)
     rendered_body = rendered_body + '\n    <script>\n    (function() {\n      const KEY = "bluelite_session_token";\n      const setTok = (v) => { try { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY); } catch (e) {} };\n      const params = new URLSearchParams(window.location.search);\n      if (params.get("_bl_clear") === "1") {\n        setTok(null);\n        params.delete("_bl_clear");\n        const clean = window.location.pathname + (params.toString() ? "?" + params.toString() : "");\n        window.history.replaceState({}, "", clean);\n      }\n      const fresh = params.get("_bl_tok");\n      if (fresh) {\n        setTok(fresh);\n        params.delete("_bl_tok");\n        const clean = window.location.pathname + (params.toString() ? "?" + params.toString() : "");\n        window.history.replaceState({}, "", clean);\n      }\n      if (window.location.pathname === "/login" && !window.__blRestoring) {\n        try {\n          const saved = localStorage.getItem(KEY);\n          if (saved) {\n            window.__blRestoring = true;\n            fetch("/api/restore-session", {\n              method: "POST",\n              headers: {"Content-Type": "application/json"},\n              body: JSON.stringify({token: saved})\n            })\n            .then(r => r.ok ? r.json() : r.json().catch(() => null))\n            .then(d => {\n              if (d && d.ok) window.location.replace("/");\n              else if (d && d.clear) setTok(null);\n            })\n            .catch(() => {});\n          }\n        } catch (e) {}\n      }\n    })();\n    </script>\n'
-    rendered_body = rendered_body + '\n    <script>\n    (function() {\n      const STORAGE_KEY = "bluelite_saved_creds_v1";\n\n      function loadSaved() {\n        try {\n          const raw = localStorage.getItem(STORAGE_KEY);\n          const list = raw ? JSON.parse(raw) : [];\n          return Array.isArray(list) ? list : [];\n        } catch (e) {\n          return [];\n        }\n      }\n\n      function saveCred(identifier, password) {\n        if (!identifier || !password) return;\n        const cleanId = identifier.trim();\n        let list = loadSaved().filter(item => (item.identifier || "").toLowerCase() !== cleanId.toLowerCase());\n        list.unshift({ identifier: cleanId, password: password });\n        list = list.slice(0, 8);\n        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch (e) {}\n      }\n\n      function removeCred(identifier) {\n        const list = loadSaved().filter(item => (item.identifier || "").toLowerCase() !== (identifier || "").toLowerCase());\n        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch (e) {}\n        renderSavedBox();\n      }\n\n      function renderSavedBox() {\n        const container = document.getElementById("bl-saved-accounts-box");\n        if (!container) return;\n        const list = loadSaved();\n        if (!list.length) {\n          container.innerHTML = "";\n          return;\n        }\n        let html = "<div class=\'mt-3 pt-3 border-top\'><div class=\'small fw-semibold text-muted mb-2\'><i class=\'fas fa-key me-1 text-primary\'></i>Remembered Accounts on This Device</div><div class=\'d-flex flex-column gap-2\'>";\n        list.forEach((item, idx) => {\n          const safeId = String(item.identifier || "").replace(/</g, "<").replace(/>/g, ">");\n          html += `<div class="d-flex align-items-center justify-content-between bg-light rounded-3 px-3 py-2 border">\n            <button type="button" class="btn btn-link p-0 text-start text-decoration-none fw-semibold text-dark flex-grow-1 bl-fill-cred" data-idx="${idx}">${safeId}</button>\n            <button type="button" class="btn btn-sm text-danger p-0 ms-2 bl-del-cred" data-idx="${idx}" title="Forget"><i class="fas fa-times"></i></button>\n          </div>`;\n        });\n        html += "</div></div>";\n        container.innerHTML = html;\n\n        container.querySelectorAll(".bl-fill-cred").forEach(btn => {\n          btn.addEventListener("click", () => {\n            const idx = parseInt(btn.getAttribute("data-idx"), 10);\n            const entry = loadSaved()[idx];\n            if (!entry) return;\n            const form = container.closest("form") || document.querySelector("form");\n            if (!form) return;\n            const idInput = form.querySelector("input[name=\'identifier\'], input[name=\'username\'], input[name=\'phone\'], input[type=\'text\']");\n            const pwInput = form.querySelector("input[name=\'password\'], input[type=\'password\']");\n            if (idInput) idInput.value = entry.identifier;\n            if (pwInput) pwInput.value = entry.password;\n            if (idInput && pwInput) {\n              form.submit();\n            }\n          });\n        });\n\n        container.querySelectorAll(".bl-del-cred").forEach(btn => {\n          btn.addEventListener("click", () => {\n            const idx = parseInt(btn.getAttribute("data-idx"), 10);\n            const entry = loadSaved()[idx];\n            if (entry) removeCred(entry.identifier);\n          });\n        });\n      }\n\n      document.addEventListener("DOMContentLoaded", function() {\n        const path = window.location.pathname || "";\n        if (path.includes("/login") || path.includes("/add-account")) {\n          const form = document.querySelector("form");\n          if (form && !document.getElementById("bl-saved-accounts-box")) {\n            const box = document.createElement("div");\n            box.id = "bl-saved-accounts-box";\n            const submitBtn = form.querySelector("button[type=\'submit\']");\n            if (submitBtn && submitBtn.parentNode) {\n              submitBtn.parentNode.insertBefore(box, submitBtn.nextSibling);\n            } else {\n              form.appendChild(box);\n            }\n            renderSavedBox();\n          }\n          if (form) {\n            form.addEventListener("submit", function() {\n              const idInput = form.querySelector("input[name=\'identifier\'], input[name=\'username\'], input[name=\'phone\'], input[type=\'text\']");\n              const pwInput = form.querySelector("input[name=\'password\'], input[type=\'password\']");\n              if (idInput && pwInput && idInput.value.trim() && pwInput.value) {\n                saveCred(idInput.value.trim(), pwInput.value);\n              }\n            });\n          }\n        }\n      });\n    })();\n    </script>\n'
     return render_template_string(LAYOUT, body=rendered_body, user=u, tab=tab,
                                   distinct_chat_senders=distinct_chat_senders, notif_count=notif_count,
                                   req_count=req_count, all_users=users, data_saver=ds,
@@ -1067,6 +1114,8 @@ def toggle_data_saver():
 
 @app.route("/switch-account/<int:uid>")
 def switch_account(uid):
+    if not current_user():
+        return redirect(url_for("login"))
     target = db.session.get(User, uid)
     if target:
         session.permanent = True
