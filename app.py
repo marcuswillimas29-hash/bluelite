@@ -1120,14 +1120,8 @@ def toggle_data_saver():
 
 @app.route("/switch-account/<int:uid>")
 def switch_account(uid):
-    if not current_user():
-        return redirect(url_for("login"))
-    target = db.session.get(User, uid)
-    if target:
-        _bind_clean_session(target.id)
-        flash(f"Switched account to {target.full_name}.")
-        return redirect(url_for("home"))
-    return redirect(url_for("home"))
+    flash("Please sign in with your mobile number or username and password to switch accounts.")
+    return redirect(url_for("add_account"))
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
@@ -3833,7 +3827,7 @@ def menu_page():
     u = current_user()
     if not u:
         return redirect(url_for("login"))
-    other_accounts = User.query.filter(User.id != u.id).all()
+    other_accounts=[]
     saved_posts = SavedPost.query.filter_by(user_id=u.id).all()
     birthdays = User.query.all()
     custom_ai_count = CustomAI.query.filter_by(owner_id=u.id).count()
@@ -3860,18 +3854,11 @@ def menu_page():
         </div>
       </a>
 
-      <div class="bg-white rounded-4 p-3 mb-3 shadow-sm">
-        <div class="fw-semibold small mb-2"><i class="fas fa-users text-primary me-1"></i> Switch account</div>
-        <div class="d-flex gap-2 overflow-auto">
-          {% for acc in other_accounts %}
-            <a href="{{ url_for('switch_account', uid=acc.id) }}" class="btn btn-sm btn-light border rounded-pill text-nowrap">
-              {{ acc.full_name.split()[0] }} (@{{ acc.username }})
-            </a>
-          {% endfor %}
-          <a href="{{ url_for('add_account') }}" class="btn btn-sm btn-primary rounded-pill text-nowrap">
-            <i class="fas fa-user-plus me-1"></i>Add Account
-          </a>
-        </div>
+      <div class="bg-white rounded-4 p-3 mb-3 shadow-sm d-flex justify-content-between align-items-center">
+        <div class="fw-semibold small"><i class="fas fa-user-shield text-primary me-1"></i> Account Access</div>
+        <a href="{{ url_for('add_account') }}" class="btn btn-sm btn-primary rounded-pill text-nowrap">
+          <i class="fas fa-right-to-bracket me-1"></i>Sign In to Another Account
+        </a>
       </div>
 
       <div class="row g-2 mb-3">
