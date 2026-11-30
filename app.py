@@ -1425,9 +1425,23 @@ def home():
       <div style="white-space: pre-line;">{{ p.content }}</div>
 
       {% if (p.video_data or p.video_url) and not data_saver %}
-        <video controls playsinline preload="metadata" class="post-media">
-          <source src="{{ p.video_data if p.video_data else p.video_url }}" type="video/mp4">
-        </video>
+        {% set vsrc = p.video_data if p.video_data else p.video_url %}
+        <div class="bl-video-card" id="video-{{ p.id }}">
+          <video controls playsinline preload="metadata" class="post-media bl-auto-video">
+            <source src="{{ vsrc }}" type="video/mp4">
+          </video>
+          <div class="d-flex flex-wrap gap-2 mt-2">
+            <a href="{{ url_for('creator_videos', uid=p.user_id) }}" class="btn btn-sm btn-light border rounded-pill">
+              <i class="fas fa-film text-primary me-1"></i>All Videos by {{ p.author.full_name.split()[0] }}
+            </a>
+            <a href="{{ vsrc }}" download="bluelite_video_{{ p.id }}.mp4" class="btn btn-sm btn-outline-secondary rounded-pill">
+              <i class="fas fa-download me-1"></i>Download
+            </a>
+            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill bl-copy-link-btn" data-share-url="{{ request.url_root.rstrip('/') }}{{ url_for('creator_videos', uid=p.user_id) }}#video-{{ p.id }}">
+              <i class="fas fa-link me-1"></i>Copy Link
+            </button>
+          </div>
+        </div>
       {% elif (p.video_data or p.video_url) and data_saver %}
         <div class="small text-dark bg-warning bg-opacity-25 p-2 rounded mt-2"><i class="fas fa-video"></i> Video paused (Data Saver ON)</div>
       {% endif %}
@@ -4184,6 +4198,58 @@ def api_restore_session():
     session.permanent = True
     session["user_id"] = user.id
     return jsonify({"ok": True})
+
+
+@app.route("/creator-videos/<int:uid>")
+def creator_videos(uid):
+    u = current_user()
+    if not u:
+        return redirect(url_for("login"))
+    creator = db.session.get(User, uid)
+    if not creator:
+        flash("Creator not found.")
+        return redirect(url_for("home", filter="videos"))
+    creator_posts = (
+        Post.query.filter(
+            Post.user_id == creator.id,
+            (Post.video_data.isnot(None)) | (Post.video_url.isnot(None))
+        )
+        .order_by(Post.id.desc())
+        .all()
+    )
+    body = render_template_string("""
+    <div class="p-3 bl-video-feed">
+      <div class="bg-white rounded-4 p-3 mb-3 shadow-sm d-flex justify-content-between align-items-center">
+        <div>
+          <h6 class="fw-bold mb-0"><i class="fas fa-video text-primary me-1"></i>{{ creator.full_name }}'s Videos</h6>
+          <small class="text-muted">@{{ creator.username }} · {{ creator_posts|length }} uploaded</small>
+        </div>
+        <a href="{{ url_for('home', filter='videos') }}" class="btn btn-sm btn-light rounded-pill">All Videos</a>
+      </div>
+
+      {% for vp in creator_posts %}
+      {% set vsrc = vp.video_data or vp.video_url %}
+      <div class="bg-white rounded-4 p-3 mb-3 shadow-sm bl-video-card" id="video-{{ vp.id }}">
+        <div class="small fw-semibold mb-2">{{ vp.content or "Uploaded video" }}</div>
+        <video class="w-100 rounded-3 bg-dark bl-auto-video" controls playsinline preload="metadata" src="{{ vsrc }}"></video>
+        <div class="d-flex flex-wrap gap-2 mt-2">
+          <button type="button" class="btn btn-sm btn-primary rounded-pill bl-play-only-btn">
+            <i class="fas fa-play me-1"></i>Play Only This
+          </button>
+          <a href="{{ vsrc }}" download="bluelite_video_{{ vp.id }}.mp4" class="btn btn-sm btn-outline-secondary rounded-pill">
+            <i class="fas fa-download me-1"></i>Download
+          </a>
+          <button type="button" class="btn btn-sm btn-outline-primary rounded-pill bl-copy-link-btn" data-share-url="{{ request.url_root.rstrip('/') }}{{ url_for('creator_videos', uid=creator.id) }}#video-{{ vp.id }}">
+            <i class="fas fa-link me-1"></i>Copy Link
+          </button>
+        </div>
+      </div>
+      {% else %}
+      <div class="bg-white rounded-4 p-4 text-center text-muted small">No videos uploaded by {{ creator.full_name }} yet.</div>
+      {% endfor %}
+    </div>
+    """, creator=creator, creator_posts=creator_posts)
+    return render_page(body, tab="home")
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
